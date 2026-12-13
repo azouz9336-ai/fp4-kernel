@@ -1,0 +1,66 @@
+name: Build Fairphone 4 Kernel (RT5370)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libncurses-dev libssl-dev libelf-dev python3 zip wget cpio
+
+      - name: Download Clang r530567 Toolchain
+        run: |
+          mkdir -p ~/clang && cd ~/clang
+          URL_CLANG="https://googlesource.com"
+          wget -q "$URL_CLANG" -O clang-r530567.tar.gz
+          tar -xzf clang-r530567.tar.gz
+
+      - name: Clone Fairphone 4 Kernel Source
+        run: |
+          URL_KERNEL="https://fairphone.software"
+          git clone --depth=1 "$URL_KERNEL" ~/kernel
+
+      - name: Configure RT5370 USB Wi-Fi & Monitor Mode
+        run: |
+          cd ~/kernel
+          DEFCONFIG=$(find arch/arm64/configs -name "*lahaina*" -o -name "*fp4*" | grep -v "debug" | head -n 1)
+          echo "Using defconfig: $DEFCONFIG"
+          cat << 'EOF' >> $DEFCONFIG
+          CONFIG_CFG80211=y
+          CONFIG_CFG80211_WEXT=y
+          CONFIG_MAC80211=y
+          CONFIG_MAC80211_MESH=y
+          CONFIG_RT2X00=y
+          CONFIG_RT2800USB=y
+          CONFIG_RT2800USB_RT53XX=y
+          CONFIG_RT2800USB_UNKNOWN=y
+          CONFIG_USB_NET_DRIVERS=y
+          EOF
+          export PATH="$HOME/clang/bin:$PATH"
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 $(basename $DEFCONFIG)
+
+      - name: Compile Kernel
+        run: |
+          cd ~/kernel
+          export PATH="$HOME/clang/bin:$PATH"
+          make -j$(nproc) O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM=1 LLVM_IAS=1
+
+      - name: Package AnyKernel3
+        run: |
+          URL_AK3="https://github.com"
+          git clone --depth=1 "$URL_AK3" ~/AnyKernel3
+          cd ~/AnyKernel3
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
+          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
+          cp ~/kernel/out/arch/arm64/boot/Image* .
+          zip -r9 ~/FP4-RT5370-Kernel.zip * -x .git README.md *placeholder
+
+      - name: Upload Kernel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FP4-RT5370-Kernel
+          path: ~/FP4-RT5370-Kernel.zip
