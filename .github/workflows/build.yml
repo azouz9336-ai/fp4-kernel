@@ -10,19 +10,21 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libncurses-dev libssl-dev libelf-dev python3 zip wget cpio
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libncurses-dev libssl-dev libelf-dev python3 zip wget cpio zstd
 
-      - name: Download Clang r530567 Toolchain
+      - name: Download Clang Toolchain
         run: |
           mkdir -p ~/clang && cd ~/clang
-          URL_CLANG="https://googlesource.com"
-          wget -q "$URL_CLANG" -O clang-r530567.tar.gz
-          tar -xzf clang-r530567.tar.gz
+          H1="https://github.com"
+          P1="/ZyCromerZ/Clang/releases/download/19.0.0git-20241110-release/Clang-19.0.0git-20241110.tar.gz"
+          wget -q --show-progress "${H1}${P1}" -O clang.tar.gz
+          tar -xzf clang.tar.gz
 
       - name: Clone Fairphone 4 Kernel Source
         run: |
-          URL_KERNEL="https://fairphone.software"
-          git clone --depth=1 "$URL_KERNEL" ~/kernel
+          H2="https://fairphone.software"
+          P2="/kernel/msm-4.19"
+          git clone --depth=1 "${H2}${P2}" ~/kernel
 
       - name: Configure RT5370 USB Wi-Fi & Monitor Mode
         run: |
@@ -51,8 +53,9 @@ jobs:
 
       - name: Package AnyKernel3
         run: |
-          URL_AK3="https://github.com"
-          git clone --depth=1 "$URL_AK3" ~/AnyKernel3
+          H3="https://github.com"
+          P3="/osm0sis/AnyKernel3.git"
+          git clone --depth=1 "${H3}${P3}" ~/AnyKernel3
           cd ~/AnyKernel3
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
