@@ -7,29 +7,28 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Install Dependencies
+      - name: Install Dependencies & Clang
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libncurses-dev libssl-dev libelf-dev python3 zip wget cpio zstd
-
-      - name: Download Clang Toolchain
-        run: |
-          mkdir -p ~/clang && cd ~/clang
-          H1="https://github.com"
-          P1="/ZyCromerZ/Clang/releases/download/19.0.0git-20241110-release/Clang-19.0.0git-20241110.tar.gz"
-          wget -q --show-progress "${H1}${P1}" -O clang.tar.gz
-          tar -xzf clang.tar.gz
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libncurses-dev libssl-dev libelf-dev python3 zip wget cpio clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi repo
 
       - name: Clone Fairphone 4 Kernel Source
         run: |
-          H2="https://fairphone.software"
-          P2="/kernel/msm-4.19"
-          git clone --depth=1 "${H2}${P2}" ~/kernel
+          mkdir -p ~/fp4 && cd ~/fp4
+          git config --global user.email "builder@github.com"
+          git config --global user.name "Builder"
+          git config --global color.ui false
+          H_FP="https://gerrit-public.fairphone.software"
+          repo init -u "${H_FP}/manifest" -b kernel/13/fp4 --depth=1
+          repo sync -c --no-tags --no-clone-bundle -j$(nproc)
 
       - name: Configure RT5370 USB Wi-Fi & Monitor Mode
         run: |
-          cd ~/kernel
-          DEFCONFIG=$(find arch/arm64/configs -name "*lahaina*" -o -name "*fp4*" | grep -v "debug" | head -n 1)
+          cd ~/fp4/kernel/msm-4.19
+          DEFCONFIG="arch/arm64/configs/vendor/fp4-perf_defconfig"
+          if [ ! -f "$DEFCONFIG" ]; then
+            DEFCONFIG=$(find arch/arm64/configs -name "*fp4*" | grep "perf" | head -n 1)
+          fi
           echo "Using defconfig: $DEFCONFIG"
           cat << 'EOF' >> $DEFCONFIG
           CONFIG_CFG80211=y
@@ -42,24 +41,21 @@ jobs:
           CONFIG_RT2800USB_UNKNOWN=y
           CONFIG_USB_NET_DRIVERS=y
           EOF
-          export PATH="$HOME/clang/bin:$PATH"
-          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 $(basename $DEFCONFIG)
+          make O=out ARCH=arm64 CC=clang LLVM=1 $(basename $DEFCONFIG)
 
       - name: Compile Kernel
         run: |
-          cd ~/kernel
-          export PATH="$HOME/clang/bin:$PATH"
-          make -j$(nproc) O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM=1 LLVM_IAS=1
+          cd ~/fp4/kernel/msm-4.19
+          make -j$(nproc) O=out ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- LLVM=1
 
       - name: Package AnyKernel3
         run: |
-          H3="https://github.com"
-          P3="/osm0sis/AnyKernel3.git"
-          git clone --depth=1 "${H3}${P3}" ~/AnyKernel3
+          H_GH="https://github.com"
+          git clone --depth=1 "${H_GH}/osm0sis/AnyKernel3.git" ~/AnyKernel3
           cd ~/AnyKernel3
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
-          cp ~/kernel/out/arch/arm64/boot/Image* .
+          cp ~/fp4/kernel/msm-4.19/out/arch/arm64/boot/Image* .
           zip -r9 ~/FP4-RT5370-Kernel.zip * -x .git README.md *placeholder
 
       - name: Upload Kernel Artifact
