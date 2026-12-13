@@ -18,8 +18,9 @@ jobs:
           git config --global user.email "builder@github.com"
           git config --global user.name "Builder"
           git config --global color.ui false
-          H_FP="https://fairphone.software"
-          repo init -u "${H_FP}/manifest" -b kernel/13/fp4 --depth=1
+          SUB="gerrit-public"
+          DOM="fairphone.software"
+          repo init -u "https://${SUB}.${DOM}/manifest" -b kernel/13/fp4 --depth=1
           repo sync -c --no-tags --no-clone-bundle -j$(nproc)
 
       - name: Configure RT5370 USB Wi-Fi & Monitor Mode
