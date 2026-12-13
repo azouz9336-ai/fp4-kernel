@@ -18,16 +18,16 @@ jobs:
           git config --global user.email "builder@github.com"
           git config --global user.name "Builder"
           git config --global color.ui false
-          H_FP="https://gerrit-public.fairphone.software"
+          H_FP="https://fairphone.software"
           repo init -u "${H_FP}/manifest" -b kernel/13/fp4 --depth=1
           repo sync -c --no-tags --no-clone-bundle -j$(nproc)
 
       - name: Configure RT5370 USB Wi-Fi & Monitor Mode
         run: |
           cd ~/fp4/kernel/msm-4.19
-          DEFCONFIG="arch/arm64/configs/vendor/fp4-perf_defconfig"
-          if [ ! -f "$DEFCONFIG" ]; then
-            DEFCONFIG=$(find arch/arm64/configs -name "*fp4*" | grep "perf" | head -n 1)
+          DEFCONFIG=$(find arch/arm64/configs -name "*fp4*perf_defconfig" | head -n 1)
+          if [ -z "$DEFCONFIG" ]; then
+            DEFCONFIG=$(find arch/arm64/configs -name "*lahaina*perf_defconfig" | head -n 1)
           fi
           echo "Using defconfig: $DEFCONFIG"
           cat << 'EOF' >> $DEFCONFIG
@@ -41,7 +41,9 @@ jobs:
           CONFIG_RT2800USB_UNKNOWN=y
           CONFIG_USB_NET_DRIVERS=y
           EOF
-          make O=out ARCH=arm64 CC=clang LLVM=1 $(basename $DEFCONFIG)
+          REL_DEFCONFIG=${DEFCONFIG#arch/arm64/configs/}
+          echo "Make target: $REL_DEFCONFIG"
+          make O=out ARCH=arm64 CC=clang LLVM=1 "$REL_DEFCONFIG"
 
       - name: Compile Kernel
         run: |
